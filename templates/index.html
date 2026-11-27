@@ -1,0 +1,282 @@
+
+{% extends "base.html" %}
+{% block content %}
+
+<section class="hero">
+  <div class="hero-left">
+    <h1>Smart Silver Forecast</h1>
+    <p>
+      View indicative silver prices for Gujarat cities and explore experimental hourly, daily or monthly forecasts based on real observations collected by this app.
+    </p>
+    <div class="hero-badges">
+      <span class="badge">Live benchmark when available</span>
+      <span class="badge">Gujarat city selection</span>
+      <span class="badge">Regression forecast</span>
+    </div>
+  </div>
+  <div class="hero-right">
+    <div class="mini-card">
+      <div class="mini-title">Important pricing note</div>
+      <div class="mini-text">
+        Rates are provided by Nebula Metals using a national benchmark for the selected Gujarat city. The API price includes 3% GST. It is indicative and does not include jeweller making charges, wastage or shop-specific margins.
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">Run Silver Forecast</div>
+        <div class="panel-sub">Choose a Gujarat city, forecast period and purity.</div>
+      </div>
+    </div>
+
+    <form method="POST" class="form">
+      <div class="row2">
+        <div class="field">
+          <label for="city">Gujarat City</label>
+          <select id="city" name="city" required>
+            {% for city in cities %}
+              <option value="{{ city }}" {% if selected_city == city %}selected{% endif %}>{{ city }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="horizon">Prediction Horizon</label>
+          <select id="horizon" name="horizon" required>
+            <option value="1h" {% if selected_horizon == "1h" %}selected{% endif %}>Next Hour</option>
+            <option value="1d" {% if selected_horizon == "1d" %}selected{% endif %}>Next Trading Day</option>
+            <option value="1m" {% if selected_horizon == "1m" %}selected{% endif %}>Next Month (30 calendar days)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="purity">Silver Purity</label>
+          <select id="purity" name="purity" required>
+            <option value="999" {% if selected_purity == "999" %}selected{% endif %}>999 (99.9%)</option>
+            <option value="925" {% if selected_purity == "925" %}selected{% endif %}>925 (92.5%)</option>
+            <option value="900" {% if selected_purity == "900" %}selected{% endif %}>900 (90%)</option>
+            <option value="800" {% if selected_purity == "800" %}selected{% endif %}>800 (80%)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="ghost">.</label>
+          <button class="btn-primary" type="submit">Get Current & Predicted Price</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="panel-sep"></div>
+
+    <div class="panel-title" style="margin-bottom:8px;">Silver Benchmark Trend</div>
+    <div class="chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Last 30 available observations</div>
+          <div class="chart-sub" id="trendSub">Loading historical market data…</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="trendChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel result">
+    {% if result %}
+      <div class="result-top">
+        <div>
+          <div class="result-kicker">SILVER PRICE RESULT</div>
+          <div class="result-big">
+            <span class="dir {{ 'up' if result.direction == 'UP' else 'down' }}">{{ result.direction }}</span>
+            <span class="sep">•</span>
+            <span>{{ result.move_pct|abs }}% estimated change</span>
+          </div>
+          <div class="result-meta">{{ result.horizon }} • {{ result.city }}, Gujarat • Purity {{ result.purity }}</div>
+        </div>
+        <div class="dir-bubble {{ 'up' if result.direction == 'UP' else 'down' }}">{{ result.direction }}</div>
+      </div>
+
+      <div class="market-strip">
+        <div class="market-label">CURRENT INDICATIVE SILVER PRICE</div>
+        <div class="market-value">
+          ₹{{ "%.2f"|format(result.current_per_g) }} /g
+          <span class="dot">•</span>
+          ₹{{ "{:,.2f}".format(result.current_per_kg) }} /kg
+        </div>
+        <div class="market-sub">
+          Feed: {{ result.source }}<br>
+          Data timestamp: {{ result.market_timestamp }}<br>
+          Status: {{ "Stale data" if result.stale else result.rate_type|title }}<br>
+          Confidence: {{ result.confidence }}<br>
+          GST: {{ "Included (3%)" if result.gst_included else "Not included" }}
+        </div>
+      </div>
+
+      <div class="market-strip predicted">
+        <div class="market-label">MODEL-PREDICTED PRICE — {{ result.horizon }}</div>
+        <div class="market-value big">
+          ₹{{ "%.2f"|format(result.predicted_per_g) }} /g
+          <span class="dot">•</span>
+          ₹{{ "{:,.2f}".format(result.predicted_per_kg) }} /kg
+        </div>
+        <div class="market-sub">
+          Estimated change from the model's latest historical value: {{ "%+.2f"|format(result.move_pct) }}%.
+          This is a model estimate, not a guaranteed future market price.
+        </div>
+      </div>
+
+      <div class="amounts">
+        <div class="amt"><span class="pill">1 gram</span><span class="val">₹{{ "%.2f"|format(result.prices.p1) }}</span></div>
+        <div class="amt"><span class="pill">10 grams</span><span class="val">₹{{ "%.2f"|format(result.prices.p10) }}</span></div>
+        <div class="amt"><span class="pill">100 grams</span><span class="val">₹{{ "%.2f"|format(result.prices.p100) }}</span></div>
+      </div>
+
+      <div class="panel-sep"></div>
+      <div class="chart-card">
+        <div class="chart-head">
+          <div>
+            <div class="chart-title">Predicted quantity comparison</div>
+            <div class="chart-sub">Calculated from the predicted per-gram price.</div>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="priceChart"></canvas>
+        </div>
+      </div>
+
+      <div class="market-sub" style="margin-top:12px;">
+        Real price observations collected by this app: {{ result.observations }}. The forecast is an experimental trend estimate, not a guaranteed market price.
+      </div>
+
+      <div class="warn">
+        ⚠️ The API rate is indicative and includes 3% GST. It is not a jeweller quotation; making charges, wastage and shop-specific margins are extra. Forecasts use only observations this app has actually collected. They may be unavailable until enough history is collected and can be wrong.
+      </div>
+
+      <div id="resultData"
+           data-p1="{{ result.prices.p1 }}"
+           data-p10="{{ result.prices.p10 }}"
+           data-p100="{{ result.prices.p100 }}">
+      </div>
+    {% else %}
+      <div class="empty">
+        <div class="empty-title">Ready to calculate</div>
+        <div class="empty-text">
+          Select a Gujarat city, purity and forecast horizon. The app fetches the current indicative price and builds forecasts after enough real price observations have been collected.
+        </div>
+      </div>
+      <div class="warn">
+        Only Gujarat cities are available in this version. Silver is quoted at a national benchmark by this provider, so the returned silver price may be the same across cities even though the city parameter is required.
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  function formatINR(value) {
+    return "₹" + Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  }
+
+  async function loadTrend() {
+    const sub = document.getElementById("trendSub");
+
+    try {
+      const city = document.getElementById("city")?.value || "Ahmedabad";
+      const response = await fetch("/api/trend?city=" + encodeURIComponent(city));
+      const data = await response.json();
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Trend data unavailable");
+      }
+
+      sub.textContent = data.source + " • " + data.note;
+
+      const canvas = document.getElementById("trendChart");
+
+      if (!canvas || typeof Chart === "undefined") return;
+
+      new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: {
+          labels: data.labels,
+          datasets: [{
+            label: "Indicative benchmark (₹/kg)",
+            data: data.values,
+            tension: 0.25,
+            borderWidth: 2,
+            pointRadius: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: true }
+          },
+          scales: {
+            y: {
+              ticks: {
+                callback: formatINR
+              }
+            }
+          }
+        }
+      });
+
+    } catch (error) {
+      sub.textContent = "Historical trend unavailable: " + error.message;
+    }
+  }
+
+  function loadPriceChart() {
+
+    const element = document.getElementById("resultData");
+    const canvas = document.getElementById("priceChart");
+
+    if (!element || !canvas || typeof Chart === "undefined") return;
+
+    const values = [
+      Number(element.dataset.p1),
+      Number(element.dataset.p10),
+      Number(element.dataset.p100)
+    ];
+
+    new Chart(canvas.getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: ["1 gram", "10 grams", "100 grams"],
+        datasets: [{
+          label: "Predicted amount (₹)",
+          data: values,
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          y: {
+            ticks: {
+              callback: formatINR
+            }
+          }
+        }
+      }
+    });
+  }
+
+  document.getElementById("city")?.addEventListener("change", loadTrend);
+
+  loadTrend();
+  loadPriceChart();
+</script>
+
+{% endblock %}

@@ -1,0 +1,7 @@
+.env
+reviews.db
+silver_history.db
+__pycache__/
+*.pyc
+venv/
+.venv/
